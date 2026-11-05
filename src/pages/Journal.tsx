@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getAllEntries, updateEntry, deleteEntry } from '../db';
 import { embedText, isEmbeddingsReady } from '../services/embeddings';
+import { getGuide, moodEmoji, composeEntryText } from '../services/guides';
 import type { JournalEntry } from '../types';
 import { BackIcon, EditIcon, TrashIcon, DownloadIcon } from '../components/Icons';
 
@@ -48,8 +49,13 @@ function computeStreak(entries: JournalEntry[]): number {
 function toMarkdown(entries: JournalEntry[]): string {
   const lines = ['# My Emoh Journal', ''];
   [...entries].sort((a, b) => a.timestamp - b.timestamp).forEach(e => {
-    lines.push(`## ${new Date(e.timestamp).toLocaleString()} · ${e.mood}`, '');
-    lines.push(e.userText || '_(image only)_', '');
+    const mood = e.moodAfter && e.moodAfter !== e.mood ? `${e.mood} → ${e.moodAfter}` : e.mood;
+    lines.push(`## ${new Date(e.timestamp).toLocaleString()} · ${mood}${e.guide ? ` · ${e.guide.title}` : ''}`, '');
+    if (e.guide) {
+      e.guide.answers.forEach(a => lines.push(`**${a.prompt}**`, '', a.answer, ''));
+    } else {
+      lines.push(e.userText || '_(image only)_', '');
+    }
     if (e.emohReply) lines.push(`> **Emoh:** ${e.emohReply.replace(/\n/g, '\n> ')}`, '');
     if (e.themes.length) lines.push(e.themes.map(t => `#${t}`).join(' '), '');
   });
@@ -63,6 +69,7 @@ export default function Journal() {
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editText, setEditText] = useState('');
+  const [editAnswers, setEditAnswers] = useState<string[]>([]);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -79,6 +86,7 @@ export default function Journal() {
       e.userText.toLowerCase().includes(q) ||
       e.summary.toLowerCase().includes(q) ||
       e.mood.includes(q) ||
+      (e.guide?.title.toLowerCase().includes(q) ?? false) ||
       e.themes.some(t => t.toLowerCase().includes(q.replace(/^#/, '')))
     );
   }, [entries, query]);
@@ -95,17 +103,31 @@ export default function Journal() {
   }, [filtered]);
 
   const streak = useMemo(() => computeStreak(entries), [entries]);
+  const guidedCount = useMemo(() => entries.filter(e => e.guide).length, [entries]);
 
   const startEdit = (entry: JournalEntry) => {
     setEditingId(entry.id!);
     setEditText(entry.userText);
+    setEditAnswers(entry.guide?.answers.map(a => a.answer) ?? []);
     setExpandedId(entry.id!);
   };
 
   const saveEdit = async (entry: JournalEntry) => {
-    const text = editText.trim();
-    if (!text && !entry.image) return;
-    const changes: Partial<JournalEntry> = { userText: text, editedAt: Date.now() };
+    let changes: Partial<JournalEntry>;
+    let text: string;
+    if (entry.guide) {
+      // Keep the structured answers and the flattened text in sync
+      const answers = entry.guide.answers
+        .map((a, i) => ({ ...a, answer: (editAnswers[i] ?? '').trim() }))
+        .filter(a => a.answer);
+      if (answers.length === 0) return;
+      text = composeEntryText(answers);
+      changes = { userText: text, guide: { ...entry.guide, answers }, editedAt: Date.now() };
+    } else {
+      text = editText.trim();
+      if (!text && !entry.image) return;
+      changes = { userText: text, editedAt: Date.now() };
+    }
     // Keep Emoh's memory of this entry in sync with the new wording
     if (text && isEmbeddingsReady()) {
       try { changes.embedding = await embedText(text); } catch { /* keep old embedding */ }
@@ -178,6 +200,10 @@ export default function Journal() {
                 <strong style={{ fontSize: '20px' }}>{streak}</strong>
                 <span className="opacity-70">day streak</span>
               </div>
+              <div className="glass panel" style={{ padding: '12px', borderRadius: '20px', gap: '2px' }}>
+                <strong style={{ fontSize: '20px' }}>{guidedCount}</strong>
+                <span className="opacity-70">guided</span>
+              </div>
             </div>
 
             {/* Mood Timeline */}
@@ -234,13 +260,25 @@ export default function Journal() {
                   return (
                     <article key={entry.id} className="glass panel animate-slide-up" style={{ padding: '16px', gap: '8px', borderRadius: '24px', textAlign: 'left' }}>
                       <div className="flex justify-between items-center">
-                        <span className="text-xs opacity-70 font-medium">
-                          {new Date(entry.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                          {entry.editedAt ? ' · edited' : ''}
+                        <span className="flex flex-col gap-1">
+                          <span className="text-xs opacity-70 font-medium">
+                            {new Date(entry.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            {entry.editedAt ? ' · edited' : ''}
+                          </span>
+                          {entry.guide && (
+                            <span className="guide-badge" style={{ alignSelf: 'flex-start' }}>
+                              {getGuide(entry.guide.id)?.emoji} {entry.guide.title}
+                            </span>
+                          )}
                         </span>
                         <div className="flex items-center gap-2">
-                          <span className="text-xs px-2 py-1 rounded" style={{ backgroundColor: getMoodColor(entry.mood), color: 'var(--ink)' }}>
-                            {entry.mood}
+                          <span
+                            className="text-xs px-2 py-1 rounded"
+                            style={{ backgroundColor: getMoodColor(entry.mood), color: 'var(--ink)', whiteSpace: 'nowrap' }}
+                            title={entry.moodAfter ? `${entry.mood} → ${entry.moodAfter}` : entry.mood}
+                          >
+                            {entry.moodSource === 'user' ? `${moodEmoji(entry.mood)} ` : ''}{entry.mood}
+                            {entry.moodAfter && entry.moodAfter !== entry.mood ? ` → ${moodEmoji(entry.moodAfter)}` : ''}
                           </span>
                           <button style={iconBtn} onClick={() => startEdit(entry)} title="Edit" aria-label="Edit entry"><EditIcon size={15} /></button>
                           <button style={iconBtn} onClick={() => handleDelete(entry)} title="Delete" aria-label="Delete entry"><TrashIcon size={15} /></button>
@@ -251,7 +289,40 @@ export default function Journal() {
                         <img src={entry.image} alt="Attached" style={{ maxWidth: '100%', maxHeight: isExpanded ? 'none' : '160px', objectFit: 'cover', borderRadius: '12px' }} />
                       )}
 
-                      {isEditing ? (
+                      {isEditing && entry.guide ? (
+                        <>
+                          {entry.guide.answers.map((a, i) => (
+                            <label key={i} className="flex flex-col gap-1">
+                              <span className="qa-q">{a.prompt}</span>
+                              <textarea
+                                className="input-field"
+                                style={{ textAlign: 'left', minHeight: '80px', resize: 'vertical', borderRadius: '16px' }}
+                                value={editAnswers[i] ?? ''}
+                                onChange={e => setEditAnswers(prev => prev.map((v, j) => (j === i ? e.target.value : v)))}
+                                autoFocus={i === 0}
+                              />
+                            </label>
+                          ))}
+                          <div className="flex gap-2">
+                            <button className="btn btn-secondary" style={{ padding: '8px' }} onClick={() => setEditingId(null)}>Cancel</button>
+                            <button className="btn btn-primary" style={{ padding: '8px' }} onClick={() => saveEdit(entry)} disabled={!editAnswers.some(a => a.trim())}>Save</button>
+                          </div>
+                        </>
+                      ) : entry.guide ? (
+                        <div className="qa-list" style={{ cursor: 'pointer' }} onClick={() => setExpandedId(isExpanded ? null : entry.id!)}>
+                          {(isExpanded ? entry.guide.answers : entry.guide.answers.slice(0, 1)).map((a, i) => (
+                            <div key={i}>
+                              <p className="qa-q">{a.isFollowUp ? '↳ ' : ''}{a.prompt}</p>
+                              <p
+                                className="qa-a"
+                                style={isExpanded ? undefined : { display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}
+                              >
+                                {a.answer}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      ) : isEditing ? (
                         <>
                           <textarea
                             className="input-field"
@@ -300,7 +371,7 @@ export default function Journal() {
                         </div>
                       )}
 
-                      {!isEditing && (entry.emohReply || (entry.userText && entry.userText.length > 200)) && (
+                      {!isEditing && (entry.emohReply || (entry.userText && entry.userText.length > 200) || (entry.guide && entry.guide.answers.length > 1)) && (
                         <button
                           className="text-xs opacity-70"
                           style={{ alignSelf: 'flex-start', border: 0, background: 'none', color: 'var(--ink)', cursor: 'pointer', padding: 0, font: 'inherit', fontSize: '12px' }}

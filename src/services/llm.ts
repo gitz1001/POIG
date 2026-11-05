@@ -97,10 +97,11 @@ export function isLLMReady(): boolean {
 export async function chatCompletion(
   systemPrompt: string,
   userMessage: string,
-  onChunk?: (partialText: string) => void
+  onChunk?: (partialText: string) => void,
+  maxTokens: number = 200
 ): Promise<string> {
   if (globalThis.__useCloudFallback) {
-    return freeChatCompletion(systemPrompt, userMessage, onChunk);
+    return freeChatCompletion(systemPrompt, userMessage, onChunk, maxTokens);
   }
 
   if (!globalThis.__emohEngine) {
@@ -118,7 +119,7 @@ export async function chatCompletion(
     const stream = await globalThis.__emohEngine.chat.completions.create({
       messages,
       stream: true,
-      max_tokens: 200,
+      max_tokens: maxTokens,
       temperature: 0.7,
       top_p: 0.9,
     });
@@ -135,12 +136,32 @@ export async function chatCompletion(
   // Non-streaming fallback
   const response = await globalThis.__emohEngine.chat.completions.create({
     messages,
-    max_tokens: 200,
+    max_tokens: maxTokens,
     temperature: 0.7,
     top_p: 0.9,
   });
 
   return response.choices[0]?.message?.content || '';
+}
+
+/**
+ * Ask one short follow-up question that helps the user reflect deeper
+ * on a guided-journaling answer. Returns '' if the model output is unusable.
+ */
+export async function generateFollowUp(
+  prompt: string,
+  answer: string,
+  languageRule: string
+): Promise<string> {
+  const system = `You are Emoh, a gentle journaling guide. Read the user's journal answer and ask ONE short, open-ended follow-up question (under 20 words) that helps them reflect more deeply on what they wrote. Do not give advice, do not summarize, do not greet. ${languageRule} Output only the question.`;
+  const raw = await chatCompletion(system, `Journal prompt: "${prompt}"\nTheir answer: "${answer}"`, undefined, 48);
+
+  // Small models add labels, quotes or extra sentences; keep the first question
+  const line = raw.replace(/^\s*(question|follow-up)\s*:\s*/i, '').split('\n').find(l => l.trim()) || '';
+  const question = line.trim().replace(/^["'“”]+|["'“”]+$/g, '');
+  const firstQ = question.includes('?') ? question.slice(0, question.indexOf('?') + 1) : question;
+  if (firstQ.length < 8 || firstQ.length > 180 || firstQ.startsWith('[')) return '';
+  return firstQ.endsWith('?') ? firstQ : `${firstQ}?`;
 }
 
 /**
@@ -201,7 +222,8 @@ async function initWasmModel(onChunk?: (text: string) => void) {
 async function freeChatCompletion(
   systemPrompt: string,
   userMessage: string,
-  onChunk?: (partialText: string) => void
+  onChunk?: (partialText: string) => void,
+  maxTokens: number = 150
 ): Promise<string> {
   await initWasmModel(onChunk);
   
@@ -215,7 +237,7 @@ async function freeChatCompletion(
   const text = wasmTextGen.tokenizer.apply_chat_template(messages, { tokenize: false, add_generation_prompt: true });
   
   const out = await wasmTextGen(text, { 
-    max_new_tokens: 150, 
+    max_new_tokens: maxTokens, 
     temperature: 0.7, 
     do_sample: true,
     return_full_text: false 

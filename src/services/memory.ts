@@ -3,7 +3,9 @@
    ============================================================ */
 
 import { getEntriesWithEmbeddings, getRecentEntries } from '../db';
-import type { JournalEntry } from '../types';
+import type { JournalEntry, Mood, MemoryExtraction } from '../types';
+
+const MOODS: Mood[] = ['happy', 'sad', 'anxious', 'calm', 'angry', 'neutral'];
 
 /**
  * Calculate dot product between two vectors.
@@ -66,4 +68,25 @@ export function analyzeMoodTrend(moods: string[]): 'improving' | 'declining' | '
   if (positiveMoods.includes(first) && negativeMoods.includes(last)) return 'declining';
   
   return 'stable';
+}
+
+/** Small models often wrap JSON in prose or invent moods; accept only what we can use. */
+export function parseExtraction(raw: string): MemoryExtraction | null {
+  const match = raw.match(/\{[\s\S]*\}/);
+  if (!match) return null;
+  try {
+    const obj = JSON.parse(match[0]);
+    const mood = typeof obj.mood === 'string' ? obj.mood.toLowerCase().trim() : '';
+    return {
+      summary: typeof obj.summary === 'string' ? obj.summary.trim() : '',
+      mood: MOODS.includes(mood as Mood) ? (mood as Mood) : 'neutral',
+      themes: Array.isArray(obj.themes)
+        ? obj.themes.filter((t: unknown): t is string => typeof t === 'string' && t.trim() !== '')
+            .map((t: string) => t.trim().toLowerCase())
+            .slice(0, 5)
+        : [],
+    };
+  } catch {
+    return null;
+  }
 }

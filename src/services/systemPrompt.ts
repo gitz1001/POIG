@@ -4,6 +4,13 @@
 
 import type { UserProfile, JournalEntry } from '../types';
 
+/** One-line instruction telling the model which language to answer in. */
+export function languageRule(language: UserProfile['language']): string {
+  if (language === 'taglish') return 'Write in Taglish (a natural mix of English and Filipino).';
+  if (language === 'tagalog') return 'Write in conversational Tagalog.';
+  return 'Write in natural, conversational English.';
+}
+
 export function buildSystemPrompt(
   profile: UserProfile,
   moodTrend: 'improving' | 'declining' | 'stable',

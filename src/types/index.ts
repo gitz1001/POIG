@@ -24,6 +24,23 @@ export interface JournalEntry {
   feedbackScore: number;    // +1 thumbs up, -1 thumbs down, 0 = no feedback
   image?: string;           // Base64 image attachment
   editedAt?: number;        // Unix ms of the last manual edit
+  moodSource?: 'user' | 'ai'; // 'user' = picked in a check-in; AI must not overwrite it
+  moodAfter?: Mood;         // Mood at the end of a guided session
+  guide?: GuidedSession;    // Present when written through a guided session
+}
+
+/** One prompt and its answer inside a guided session */
+export interface GuidedAnswer {
+  prompt: string;
+  answer: string;
+  isFollowUp?: boolean;     // Added via "Go deeper"
+}
+
+/** Structured record of a guided journaling session */
+export interface GuidedSession {
+  id: string;               // Guide id, e.g. 'evening'
+  title: string;
+  answers: GuidedAnswer[];
 }
 
 /** Bible verse from /public/bible.json */

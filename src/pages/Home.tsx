@@ -7,8 +7,10 @@ import { initLLM, unloadLLM } from '../services/llm';
 import { isWhisperReady } from '../services/whisper';
 import { saveProfile } from '../db';
 import { SAFETY_RESOURCES } from '../services/safety';
+import { getMoodContext } from '../services/memory';
+import { suggestGuide, readGuidedDraft, getGuide, type Guide } from '../services/guides';
 import type { UserProfile } from '../types';
-import { SettingsIcon, MicIcon, SendIcon, ThumbUpIcon, ThumbDownIcon, ImageIcon, BookIcon, XIcon } from '../components/Icons';
+import { SettingsIcon, MicIcon, SendIcon, ThumbUpIcon, ThumbDownIcon, ImageIcon, BookIcon, XIcon, SparklesIcon } from '../components/Icons';
 
 const DRAFT_KEY = 'emoh-draft';
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
@@ -45,6 +47,11 @@ export default function Home({ profile }: HomeProps) {
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [rantMode, setRantMode] = useState(profile.rantMode);
   const [dailyPrompt, setDailyPrompt] = useState('');
+  const [suggestedGuide, setSuggestedGuide] = useState<Guide>(() => suggestGuide(new Date(), []));
+  const [unfinishedGuide] = useState(() => {
+    const draft = readGuidedDraft();
+    return draft ? getGuide(draft.guideId) : undefined;
+  });
   const navigate = useNavigate();
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -71,6 +78,7 @@ export default function Home({ profile }: HomeProps) {
 
   useEffect(() => {
     setDailyPrompt(JOURNAL_PROMPTS[Math.floor(Math.random() * JOURNAL_PROMPTS.length)]);
+    getMoodContext(1).then(moods => setSuggestedGuide(suggestGuide(new Date(), moods))).catch(() => {});
   }, []);
 
   // Auto-scroll to bottom when messages change
@@ -169,6 +177,9 @@ export default function Home({ profile }: HomeProps) {
         <div className="topbar">
           <div className="glass pill"><span className="dot"></span>Offline · Local only</div>
           <div className="flex gap-2">
+            <button className="glass pill" onClick={() => navigate('/guide')} title="Guided journaling" aria-label="Guided journaling">
+              <SparklesIcon size={18} />
+            </button>
             <button className="glass pill" onClick={() => navigate('/journal')} title="My journal" aria-label="My journal">
               <BookIcon size={18} />
             </button>
@@ -235,6 +246,30 @@ export default function Home({ profile }: HomeProps) {
               ) : (
                 `Hi ${profile.name}! I'm Emoh. ${dailyPrompt}`
               )}
+            </div>
+          )}
+
+          {/* Guided journaling entry point — works even before the AI loads */}
+          {!hasMessages && !isDeviceLost && (
+            <div className="flex flex-col items-center gap-2 w-full">
+              {unfinishedGuide ? (
+                <button className="glass guide-card featured" style={{ maxWidth: '340px' }} onClick={() => navigate(`/guide/${unfinishedGuide.id}`)}>
+                  <span className="guide-emoji" aria-hidden>{unfinishedGuide.emoji}</span>
+                  <span className="guide-body">
+                    <span className="guide-title">Continue {unfinishedGuide.title}</span>
+                    <span className="guide-desc">Pick up where you left off</span>
+                  </span>
+                </button>
+              ) : (
+                <button className="glass guide-card featured" style={{ maxWidth: '340px' }} onClick={() => navigate(`/guide/${suggestedGuide.id}`)}>
+                  <span className="guide-emoji" aria-hidden>{suggestedGuide.emoji}</span>
+                  <span className="guide-body">
+                    <span className="guide-title">{suggestedGuide.title}</span>
+                    <span className="guide-desc">Guided · ~{suggestedGuide.minutes} min</span>
+                  </span>
+                </button>
+              )}
+              <button className="link-btn" onClick={() => navigate('/guide')}>See all guides</button>
             </div>
           )}
 

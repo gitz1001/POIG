@@ -9,6 +9,8 @@ const Home = React.lazy(() => import('./pages/Home'));
 const Journal = React.lazy(() => import('./pages/Journal'));
 const Settings = React.lazy(() => import('./pages/Settings'));
 const Legal = React.lazy(() => import('./pages/Legal'));
+const Guides = React.lazy(() => import('./pages/Guides'));
+const GuidedSession = React.lazy(() => import('./pages/GuidedSession'));
 
 export default function App() {
   const { profile, isLoading } = usePreferences();
@@ -57,6 +59,22 @@ export default function App() {
               element={
                 profile?.onboardingComplete 
                   ? <Settings /> 
+                  : <Navigate to="/onboarding" replace />
+              } 
+            />
+            <Route 
+              path="/guide" 
+              element={
+                profile?.onboardingComplete 
+                  ? <Guides /> 
+                  : <Navigate to="/onboarding" replace />
+              } 
+            />
+            <Route 
+              path="/guide/:guideId" 
+              element={
+                profile?.onboardingComplete 
+                  ? <GuidedSession profile={profile} /> 
                   : <Navigate to="/onboarding" replace />
               } 
             />

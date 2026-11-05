@@ -2,13 +2,11 @@ import { useState, useCallback, useRef, useEffect } from 'react';
 import { chatCompletion, extractMemory, isLLMReady } from '../services/llm';
 import { embedText, isEmbeddingsReady } from '../services/embeddings';
 import { getTopBibleVerses } from '../services/bible';
-import { getRelevantMemories, getMoodContext, analyzeMoodTrend } from '../services/memory';
+import { getRelevantMemories, getMoodContext, analyzeMoodTrend, parseExtraction } from '../services/memory';
 import { containsSelfHarm, SAFETY_RESPONSE } from '../services/safety';
 import { buildSystemPrompt } from '../services/systemPrompt';
 import { addEntry, updateEntry, updateFeedback, getEntriesSince } from '../db';
-import type { ChatMessage, UserProfile, MascotState, Mood, MemoryExtraction, JournalEntry } from '../types';
-
-const MOODS: Mood[] = ['happy', 'sad', 'anxious', 'calm', 'angry', 'neutral'];
+import type { ChatMessage, UserProfile, MascotState, JournalEntry } from '../types';
 
 let idCounter = 0;
 const newId = () => `${Date.now()}-${idCounter++}`;
@@ -18,27 +16,6 @@ function previewOf(text: string): string {
   const clean = text.trim().replace(/\s+/g, ' ');
   if (!clean) return 'Shared an image';
   return clean.length > 140 ? `${clean.slice(0, 137)}…` : clean;
-}
-
-/** Small models often wrap JSON in prose or invent moods; accept only what we can use. */
-function parseExtraction(raw: string): MemoryExtraction | null {
-  const match = raw.match(/\{[\s\S]*\}/);
-  if (!match) return null;
-  try {
-    const obj = JSON.parse(match[0]);
-    const mood = typeof obj.mood === 'string' ? obj.mood.toLowerCase().trim() : '';
-    return {
-      summary: typeof obj.summary === 'string' ? obj.summary.trim() : '',
-      mood: MOODS.includes(mood as Mood) ? (mood as Mood) : 'neutral',
-      themes: Array.isArray(obj.themes)
-        ? obj.themes.filter((t: unknown): t is string => typeof t === 'string' && t.trim() !== '')
-            .map((t: string) => t.trim().toLowerCase())
-            .slice(0, 5)
-        : [],
-    };
-  } catch {
-    return null;
-  }
 }
 
 function entryToMessages(entry: JournalEntry): ChatMessage[] {
