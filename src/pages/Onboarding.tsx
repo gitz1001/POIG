@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useModelLoader } from '../hooks/useModelLoader';
 import { saveProfile } from '../db';
 import { hashPin, generateRandomHex } from '../services/crypto';
+import { InstallButton } from '../components/InstallButton';
 import type { UserProfile, Language } from '../types';
 
 interface OnboardingProps {
@@ -14,7 +15,7 @@ export default function Onboarding({ profile }: OnboardingProps) {
   const [pin, setPin] = useState('');
   const [language, setLanguage] = useState<Language>('english');
   
-  const { progress, isComplete, loadAll } = useModelLoader();
+  const { progress, isComplete, error, loadAll } = useModelLoader();
 
   const handleNext = () => {
     if (step === 1 && name.trim()) setStep(2);
@@ -44,7 +45,8 @@ export default function Onboarding({ profile }: OnboardingProps) {
     };
 
     await saveProfile(newProfile);
-    window.location.reload(); // Refresh to trigger router redirect to Home
+    // Load '/' rather than reloading '/onboarding', so the app reopens at its root
+    window.location.replace('/');
   };
 
   return (
@@ -134,7 +136,7 @@ export default function Onboarding({ profile }: OnboardingProps) {
             <>
               <h2 style={{ fontSize: '22px', margin: 0 }}>Teaching Emoh to listen...</h2>
               <p className="opacity-70 text-sm mb-4">
-                This downloads the AI models to your device. It only happens once. About ~1GB total.
+                This downloads the AI models to your device. It only happens once. About 500MB total, so Wi-Fi is best. Keep this tab open until it finishes.
               </p>
               
               <div className="flex flex-col gap-4 text-left">
@@ -154,10 +156,20 @@ export default function Onboarding({ profile }: OnboardingProps) {
                 ))}
               </div>
 
+              {error && (
+                <div className="mt-4">
+                  <p className="text-sm" style={{ color: '#d33', margin: '0 0 8px' }}>{error}</p>
+                  <button className="btn btn-primary" onClick={loadAll}>Try again</button>
+                </div>
+              )}
+
               {isComplete && (
-                <button className="btn btn-primary mt-4 animate-slide-up" onClick={handleFinish}>
-                  Meet Emoh
-                </button>
+                <div className="flex flex-col gap-2 mt-4 animate-slide-up">
+                  <button className="btn btn-primary" onClick={handleFinish}>
+                    Meet Emoh
+                  </button>
+                  <InstallButton />
+                </div>
               )}
             </>
           )}

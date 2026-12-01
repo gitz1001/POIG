@@ -7,14 +7,27 @@ Emoh is a privacy-first emotional companion app built for the AppBuildersPH Hack
 ---
 
 ## ✨ Features
-1. **Fully Local AI**: Uses `@mlc-ai/web-llm` and `@huggingface/transformers` to run the Qwen2.5-1.5B LLM, Whisper STT, and MiniLM embeddings entirely in the browser using WebGPU and WebAssembly.
+1. **Fully Local AI**: Uses `@mlc-ai/web-llm` and `@huggingface/transformers` to run the Qwen2.5-0.5B LLM (WebGPU, with a CPU/WASM fallback), Whisper STT, and MiniLM embeddings entirely in the browser using WebGPU and WebAssembly.
 2. **Liquid Glass UI**: A beautiful, translucent, minimal interface with an original SVG mascot animated via pure CSS.
 3. **RAG Memory System**: Automatically retrieves past journal entries and tracks mood trends to contextualize Emoh's responses.
 4. **Offline PWA**: Once the models are downloaded, Emoh works completely offline. Perfect for areas with spotty internet.
 5. **Private Backup**: Export and import your data anytime, encrypted locally via AES-GCM using a PBKDF2 derived key from your 4-digit PIN.
 6. **Safety First**: Local keyword detection for self-harm triggers real-world support resources (Hopeline PH, NCMH), bypassing the AI entirely for critical situations.
 
-## 🚀 How to Run Locally
+## 📲 Install the App (for users)
+
+1. Open the site in **Chrome or Edge** (desktop or Android) or **Safari** (iPhone/iPad).
+2. Finish onboarding. Emoh downloads about **500MB** of AI models once, so use Wi-Fi and keep the tab open.
+3. Install it:
+   - **Chrome / Edge / Android:** tap **Install Emoh on this device** (also in Settings), or the install icon in the address bar.
+   - **iPhone / iPad:** tap **Share → Add to Home Screen**.
+
+**Requirements:** about 700MB free storage and 4GB+ RAM. Devices with WebGPU (recent Chrome, Edge, Safari) are fast; others use a slower CPU model. Private/incognito windows usually don't have enough storage.
+
+## 🚀 How to Run Locally (for developers)
+
+Requires **Node.js 20.19+**.
+
 
 1. Clone the repository
 2. Install dependencies:
@@ -28,7 +41,7 @@ Emoh is a privacy-first emotional companion app built for the AppBuildersPH Hack
 4. Open the provided `localhost` URL in Chrome, Edge, or any WebGPU-capable browser.
 
 ## 📦 What Requires Internet?
-Only the **initial model download** (approx. 1GB) during the onboarding process.
+Only the **initial model download** (about 500MB) during the onboarding process.
 
 ## 🛑 What Runs Locally?
 **Literally everything else.**

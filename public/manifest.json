@@ -1,16 +1,19 @@
 {
-  "name": "Emoh",
+  "id": "/",
+  "name": "Emoh — Your Local Buddy",
   "short_name": "Emoh",
   "description": "A safe space for your mind. Meet your local buddy, Emoh",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#F4F0F8",
   "theme_color": "#F4F0F8",
+  "categories": ["health", "lifestyle"],
   "icons": [
-    {
-      "src": "/emoh-icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml"
-    }
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/emoh-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ]
 }

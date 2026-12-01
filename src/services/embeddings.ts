@@ -12,7 +12,7 @@ env.allowLocalModels = false; // We use Hugging Face Hub (remote download) then 
 const MODEL_ID = 'Xenova/all-MiniLM-L6-v2';
 
 let extractor: FeatureExtractionPipeline | null = null;
-let isLoading = false;
+let loading: Promise<void> | null = null;
 
 /**
  * Initialize the embeddings model.
@@ -21,25 +21,25 @@ let isLoading = false;
 export async function initEmbeddings(
   onProgress?: (info: { file: string; progress: number; status: string }) => void
 ): Promise<void> {
-  if (extractor || isLoading) return;
-  isLoading = true;
-
-  try {
-    // Pipeline for feature extraction (embeddings)
-    extractor = await pipeline('feature-extraction', MODEL_ID, {
-      progress_callback: (x) => {
-        if (onProgress && x.status === 'progress' && typeof x.progress === 'number') {
-          onProgress({ file: x.file || 'model', progress: x.progress, status: x.status });
-        }
-      },
-      device: 'wasm'
-    });
-  } catch (err) {
-    isLoading = false;
-    throw err;
+  if (extractor) return;
+  // Concurrent callers share one download instead of returning before it finishes
+  if (!loading) {
+    loading = (async () => {
+      try {
+        extractor = await pipeline('feature-extraction', MODEL_ID, {
+          progress_callback: (x) => {
+            if (onProgress && x.status === 'progress' && typeof x.progress === 'number') {
+              onProgress({ file: x.file || 'model', progress: x.progress, status: x.status });
+            }
+          },
+          device: 'wasm'
+        });
+      } finally {
+        loading = null;
+      }
+    })();
   }
-
-  isLoading = false;
+  await loading;
 }
 
 export function isEmbeddingsReady(): boolean {

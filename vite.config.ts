@@ -8,7 +8,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['emoh-icon.svg', 'bible.json', 'bible-embeddings.bin'],
+      includeAssets: ['emoh-icon.svg', 'icons/*.png', 'bible.json', 'bible-embeddings.bin'],
       manifest: false, // We have a custom manifest.json in public/
       workbox: {
         maximumFileSizeToCacheInBytes: 30 * 1024 * 1024, // 30MB limit for large WASM files (onnxruntime)

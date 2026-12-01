@@ -10,7 +10,7 @@ env.allowLocalModels = false;
 const MODEL_ID = 'Xenova/whisper-tiny';
 
 let transcriber: AutomaticSpeechRecognitionPipeline | null = null;
-let isLoading = false;
+let loading: Promise<void> | null = null;
 
 /**
  * Initialize the Whisper model.
@@ -18,24 +18,25 @@ let isLoading = false;
 export async function initWhisper(
   onProgress?: (info: { file: string; progress: number; status: string }) => void
 ): Promise<void> {
-  if (transcriber || isLoading) return;
-  isLoading = true;
-
-  try {
-    transcriber = await pipeline('automatic-speech-recognition', MODEL_ID, {
-      progress_callback: (x) => {
-        if (onProgress && x.status === 'progress' && typeof x.progress === 'number') {
-          onProgress({ file: x.file || 'model', progress: x.progress, status: x.status });
-        }
-      },
-      device: 'wasm'
-    });
-  } catch (err) {
-    isLoading = false;
-    throw err;
+  if (transcriber) return;
+  // Concurrent callers share one download instead of returning before it finishes
+  if (!loading) {
+    loading = (async () => {
+      try {
+        transcriber = await pipeline('automatic-speech-recognition', MODEL_ID, {
+          progress_callback: (x) => {
+            if (onProgress && x.status === 'progress' && typeof x.progress === 'number') {
+              onProgress({ file: x.file || 'model', progress: x.progress, status: x.status });
+            }
+          },
+          device: 'wasm'
+        });
+      } finally {
+        loading = null;
+      }
+    })();
   }
-
-  isLoading = false;
+  await loading;
 }
 
 export function isWhisperReady(): boolean {

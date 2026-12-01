@@ -6,6 +6,7 @@ import { initEmbeddings } from '../services/embeddings';
 import { initWhisper } from '../services/whisper';
 import { initBible } from '../services/bible';
 import { generateRandomHex, encryptData, decryptData } from '../services/crypto';
+import { InstallButton } from '../components/InstallButton';
 import type { UserProfile, Language } from '../types';
 import { SettingsIcon, BackIcon, ShieldIcon, HistoryIcon, DownloadIcon, UploadIcon, LockIcon, CloudIcon, CheckIcon } from '../components/Icons';
 
@@ -253,6 +254,15 @@ export default function Settings() {
                 ))}
               </div>
             </div>
+          </div>
+
+          {/* Install */}
+          <div style={cardStyle}>
+            <h3 style={headingStyle}>
+              <DownloadIcon size={20} />
+              Install app
+            </h3>
+            <InstallButton showHint />
           </div>
 
           {/* Emoh's Mode */}
