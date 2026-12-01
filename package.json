@@ -17,6 +17,9 @@
   ],
   "author": "",
   "license": "MIT",
+  "engines": {
+    "node": ">=20.19"
+  },
   "dependencies": {
     "@huggingface/transformers": "^4.3.1",
     "@mlc-ai/web-llm": "^0.2.85",

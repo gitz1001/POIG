@@ -1,5 +1,5 @@
 /* ============================================================
-   Web-LLM Service — local Qwen2.5-1.5B-Instruct
+   Web-LLM Service — local Qwen2.5-0.5B-Instruct
    All inference happens in the browser via WebGPU.
    ============================================================ */
 
@@ -12,7 +12,8 @@ import {
 
 declare global {
   var __emohEngine: MLCEngine | null;
-  var __emohEnginePromise: Promise<MLCEngine> | null;
+  var __emohEnginePromise: Promise<MLCEngine | null> | null;
+  // true when running on the CPU (WASM) model instead of WebGPU
   var __useCloudFallback: boolean;
 }
 
@@ -20,26 +21,46 @@ globalThis.__emohEngine = globalThis.__emohEngine || null;
 globalThis.__emohEnginePromise = globalThis.__emohEnginePromise || null;
 globalThis.__useCloudFallback = globalThis.__useCloudFallback || false;
 
-export async function getModelId(): Promise<string> {
-  let hasF16 = false;
-  if (navigator.gpu) {
-    const adapter = await navigator.gpu.requestAdapter();
-    if (adapter && adapter.features.has('shader-f16')) {
-      hasF16 = true;
-    }
+type GpuAdapter = Awaited<ReturnType<NonNullable<Navigator['gpu']>['requestAdapter']>>;
+
+async function getGpuAdapter(): Promise<GpuAdapter> {
+  try {
+    return navigator.gpu ? await navigator.gpu.requestAdapter() : null;
+  } catch {
+    return null;
   }
+}
+
+function modelIdFor(adapter: GpuAdapter): string {
+  const hasF16 = !!adapter && adapter.features.has('shader-f16');
   return hasF16 ? 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC' : 'Qwen2.5-0.5B-Instruct-q4f32_1-MLC';
+}
+
+export async function getModelId(): Promise<string> {
+  return modelIdFor(await getGpuAdapter());
+}
+
+/** Which engine is answering: GPU, CPU, or nothing loaded yet. */
+export function getLLMBackend(): 'webgpu' | 'wasm' | null {
+  if (globalThis.__emohEngine) return 'webgpu';
+  return globalThis.__useCloudFallback ? 'wasm' : null;
+}
+
+// Download problems are retryable, so they must not be mistaken for "this device has no WebGPU".
+function isDownloadError(err: unknown): boolean {
+  return !navigator.onLine || /network|failed to fetch|load failed|quota/i.test(String(err));
 }
 
 /**
  * Initialize the LLM engine.
- * The progress callback fires as model shards download.
+ * Uses WebGPU when the device has it, otherwise downloads the CPU (WASM) model.
+ * The progress callback fires as model files download.
  */
 export async function initLLM(
   onProgress?: (report: InitProgressReport) => void
 ): Promise<void> {
-  if (globalThis.__emohEngine) return;
-  
+  if (isLLMReady()) return;
+
   if (globalThis.__emohEnginePromise) {
     await globalThis.__emohEnginePromise;
     return;
@@ -47,21 +68,25 @@ export async function initLLM(
 
   globalThis.__emohEnginePromise = (async () => {
     try {
-      const modelId = await getModelId();
-      const engine = await CreateMLCEngine(modelId, {
-        initProgressCallback: onProgress
-      }, {
-        context_window_size: 2048
-      });
-      globalThis.__emohEngine = engine;
-      return engine;
-    } catch (err) {
-      console.warn('WebGPU not available. Falling back to Free Cloud LLM.', err);
-      globalThis.__useCloudFallback = true;
-      if (onProgress) {
-        onProgress({ text: 'Using Cloud Fallback', progress: 1, timeElapsed: 0 });
+      const adapter = await getGpuAdapter();
+      if (adapter) {
+        try {
+          const engine = await CreateMLCEngine(modelIdFor(adapter), {
+            initProgressCallback: onProgress
+          }, {
+            context_window_size: 2048
+          });
+          globalThis.__emohEngine = engine;
+          return engine;
+        } catch (err) {
+          if (isDownloadError(err)) throw err;
+          console.warn('WebGPU engine failed. Falling back to the local CPU model.', err);
+        }
       }
-      return null as any;
+
+      await initWasmModel(onProgress);
+      globalThis.__useCloudFallback = true;
+      return null;
     } finally {
       globalThis.__emohEnginePromise = null;
     }
@@ -184,18 +209,37 @@ Do not include any other text.`,
 
 /* ============================================================
    100% Local CPU Fallback (WASM) 
-   Used when WebGPU is not available (e.g. some Windows PCs)
+   Used when WebGPU is not available (e.g. some Windows PCs).
+   Downloaded during initLLM() so it also works offline afterwards.
    ============================================================ */
 
 import { pipeline } from '@huggingface/transformers';
 
 let wasmTextGen: any = null;
+let wasmTextGenPromise: Promise<any> | null = null;
 
-async function initWasmModel(onChunk?: (text: string) => void) {
-  if (!wasmTextGen) {
-    if (onChunk) onChunk("[Initializing 100% Local CPU AI... please wait]\n");
-    wasmTextGen = await pipeline('text-generation', 'Xenova/Qwen1.5-0.5B-Chat');
+async function initWasmModel(onProgress?: (report: InitProgressReport) => void) {
+  if (wasmTextGen) return;
+  if (!wasmTextGenPromise) {
+    const started = Date.now();
+    wasmTextGenPromise = pipeline('text-generation', 'Xenova/Qwen1.5-0.5B-Chat', {
+      device: 'wasm',
+      progress_callback: (x: any) => {
+        // Only the weights file is big enough to be worth reporting
+        if (onProgress && x.status === 'progress' && String(x.file).endsWith('.onnx')) {
+          onProgress({
+            text: 'Downloading CPU model',
+            progress: x.progress / 100,
+            timeElapsed: (Date.now() - started) / 1000,
+          });
+        }
+      },
+    }).catch((err) => {
+      wasmTextGenPromise = null;
+      throw err;
+    });
   }
+  wasmTextGen = await wasmTextGenPromise;
 }
 
 async function freeChatCompletion(
@@ -203,9 +247,8 @@ async function freeChatCompletion(
   userMessage: string,
   onChunk?: (partialText: string) => void
 ): Promise<string> {
-  await initWasmModel(onChunk);
+  await initWasmModel();
   
-  if (onChunk) onChunk("[CPU Local AI is thinking...]\n");
   
   const messages = [
     { role: 'system', content: systemPrompt },

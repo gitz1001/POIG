@@ -35,7 +35,7 @@ export default function Home({ profile }: HomeProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   
   const { messages, mascotState, sendMessage, isDeviceLost, setIsDeviceLost } = useChat(profile);
-  const { progress, isComplete, loadAll } = useModelLoader();
+  const { progress, isComplete, error: loadError, loadAll } = useModelLoader();
   const { isRecording, isTranscribing, startRecording, stopRecording, cancelRecording } = useVoiceRecorder();
 
   useEffect(() => {
@@ -184,10 +184,18 @@ export default function Home({ profile }: HomeProps) {
                       ? `Downloading ${llmProgress.modelName} ${llmProgress.progress}%` 
                       : 'Starting engines...'}
                   </span>
-                  {llmProgress?.error && (
-                    <span style={{ fontSize: '12px', color: '#ff4444', marginTop: '4px' }}>
-                      {llmProgress.error}
-                    </span>
+                  {loadError && (
+                    <>
+                      <span style={{ fontSize: '12px', color: '#ff4444', marginTop: '4px', maxWidth: '320px' }}>
+                        {loadError}
+                      </span>
+                      <button
+                        onClick={loadAll}
+                        style={{ marginTop: '12px', padding: '8px 16px', borderRadius: '99px', border: '1px solid #ff4444', background: 'rgba(255,68,68,0.1)', color: '#ff4444', cursor: 'pointer', fontFamily: 'inherit' }}
+                      >
+                        Try again
+                      </button>
+                    </>
                   )}
                 </div>
               ) : (
